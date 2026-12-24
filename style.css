@@ -1623,6 +1623,20 @@ details.acc[open] {
   flex-wrap: wrap;
 }
 
+.source-row > div:first-child {
+  flex: 1 1 260px !important;
+  min-width: min(260px, 100%);
+}
+
+.source-row > div:last-child {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.source-row a {
+  overflow-wrap: anywhere;
+}
+
 .privacy-box {
   background: var(--cd2);
   border: 1px solid var(--bd);
@@ -1752,5 +1766,16 @@ details.acc[open] {
     width: 88px;
     height: 68px;
     flex: 0 0 88px;
+  }
+  .source-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .source-row > div:first-child,
+  .source-row > div:last-child {
+    flex: 0 0 auto !important;
+    min-width: 0;
+    width: 100%;
   }
 }
