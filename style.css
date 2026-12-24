@@ -1,4 +1,4 @@
-/* HK 18 Go! — style.css (Offline Responsive UI Stylesheet) */
+/* HK 18 Go! — style.css (v8.4: incl. v8.2 cols-2 + v8.3 S10 mobile stack + v8.4 S06 pilot fixes) */
 :root {
   --bg: #FAF8F2;
   --cd: #FFFFFF;
@@ -1777,5 +1777,268 @@ details.acc[open] {
     flex: 0 0 auto !important;
     min-width: 0;
     width: 100%;
+  }
+}
+
+/* v8.4 S06 Pilot Test Fixes (P1: split-attention clue locator; P2: mission clarity & stamp feedback) */
+.s06-mission {
+  background: var(--cd);
+  border: 2px solid var(--tl);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  box-shadow: var(--sh);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.s06-mission-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.s06-mission-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.mission-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-step {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: var(--bw) solid var(--bd);
+  background: var(--cd2);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: .85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ms-step:hover {
+  border-color: var(--tl);
+}
+
+.ms-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--cd);
+  border: 2px solid var(--bd);
+  display: grid;
+  place-items: center;
+  font-size: .78rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ms-step.is-sel {
+  border: 2px solid var(--bl);
+  background: var(--bl-bg);
+  color: var(--bl);
+}
+
+.ms-step.is-sel .ms-dot {
+  border-color: var(--bl);
+  color: var(--bl);
+}
+
+.ms-step.is-done {
+  border-color: var(--tl);
+  background: var(--tl-bg);
+  color: var(--tl);
+}
+
+.ms-step.is-done .ms-dot {
+  background: var(--tl);
+  border-color: var(--tl);
+  color: var(--on);
+}
+
+.ms-step.ms-stamp.is-stamped {
+  background: var(--tl);
+  border-color: var(--tl);
+  color: var(--on);
+}
+
+.ms-step.ms-stamp.is-stamped .ms-dot {
+  background: #fff;
+  border-color: #fff;
+  color: var(--tl);
+}
+
+.ms-arrow {
+  color: var(--i2);
+  font-weight: 800;
+  font-size: .9rem;
+  user-select: none;
+}
+
+.active-clue-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--cd);
+  border: 2px solid var(--bl);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--sh);
+}
+
+.active-clue-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.pin.flash .pin-core {
+  transform: scale(1.26);
+  outline: 5px solid #FBBF24;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 10px rgba(251, 191, 36, .48), 0 4px 16px rgba(0, 0, 0, .55);
+}
+
+.clue-locator {
+  display: none;
+  gap: 12px;
+  align-items: center;
+  background: var(--cd2);
+  border: 1.5px solid var(--bl);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin: 10px 0 14px;
+}
+
+.clue-locator-img-wrap {
+  position: relative;
+  flex: 0 0 clamp(148px, 42%, 240px);
+  border-radius: 10px;
+  overflow: hidden;
+  border: var(--bw) solid var(--bd);
+  background: #0F172A;
+}
+
+.clue-locator-img-wrap img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mini-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.mini-pin.active {
+  width: 26px;
+  height: 26px;
+  background: rgba(180, 83, 9, .96);
+  color: #fff;
+  border: 2.5px solid #fff;
+  font-size: .78rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, .75), 0 2px 8px rgba(0, 0, 0, .45);
+  z-index: 3;
+}
+
+.mini-pin.active.found {
+  background: var(--tl);
+  box-shadow: 0 0 0 4px rgba(45, 212, 191, .65), 0 2px 8px rgba(0, 0, 0, .45);
+}
+
+.mini-pin.ghost {
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 255, 255, .82);
+  border: 1.5px solid rgba(15, 23, 42, .65);
+  z-index: 2;
+}
+
+.mini-pin.ghost.found {
+  background: var(--tl);
+  border-color: #fff;
+}
+
+.clue-locator-meta {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.stamp-modal-head {
+  text-align: center;
+  padding: 6px 0 12px;
+}
+
+.stamp-modal-progress {
+  background: var(--cd2);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+@media (min-width: 1025px) {
+  .hunt-left {
+    position: sticky;
+    top: 82px;
+    align-self: start;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .clue-locator {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .active-clue-bar {
+    display: flex;
+  }
+}
+
+@media (max-width: 560px) {
+  .clue-locator {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .clue-locator-img-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 340px;
+    margin: 0 auto;
+  }
+  .clue-locator-meta {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .ms-arrow {
+    display: none;
   }
 }

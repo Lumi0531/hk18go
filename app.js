@@ -1,4 +1,4 @@
-// HK 18 Go! — app.js (Offline Vanilla ES6 Application Logic)
+// HK 18 Go! — app.js (v8.4: S06 mission bar, mobile clue locator, stamp celebration modal)
 // Depends on classic globals loaded from data.js:
 // MAP_CANDIDATES, SPEEDS, D_P2, D_ACTIVE, ADDONS, LM
 
@@ -69,7 +69,9 @@ const UI = {
   voiceListening: false,
   voiceHeard: '',
   voices: [],
-  regenSeed: 0
+  regenSeed: 0,
+  stampModalInfo: null,
+  flashPinIdx: -1
 };
 
 const save = () => {
@@ -784,6 +786,73 @@ function removePlanStop(idx) {
 }
 
 // ─── SVG STAMPS & TICKET ───
+function landmarkStampSVG(code) {
+  return `<svg viewBox="0 0 100 100" width="84" height="84" role="img" aria-label="${E(code)} stamp">
+    <circle cx="50" cy="50" r="44" fill="var(--tl-bg)" stroke="var(--tl)" stroke-width="4"/>
+    <circle cx="50" cy="50" r="36" fill="none" stroke="var(--tl)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <path d="M33 52l12 12 24-26" fill="none" stroke="var(--tl)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="50" y="81" text-anchor="middle" font-size="11" font-weight="800" fill="var(--tl)" font-family="system-ui,sans-serif">${E(code)}</text>
+  </svg>`;
+}
+
+let flashPinTimer = null;
+function triggerFlashPin(idx) {
+  UI.flashPinIdx = idx;
+  if (flashPinTimer) clearTimeout(flashPinTimer);
+  const box = document.getElementById('s06PhotoBox');
+  if (box) {
+    box.scrollIntoView({ behavior: S.rm ? 'auto' : 'smooth', block: 'center' });
+    const btns = box.querySelectorAll('.pin');
+    btns.forEach((b, i) => b.classList.toggle('flash', i === idx));
+  }
+  flashPinTimer = setTimeout(() => {
+    UI.flashPinIdx = -1;
+    const cur = document.getElementById('s06PhotoBox');
+    if (cur) cur.querySelectorAll('.pin.flash').forEach(b => b.classList.remove('flash'));
+  }, 2400);
+}
+
+function scrollToStoryCard() {
+  const card = document.getElementById('s06StoryCard');
+  if (card) {
+    card.scrollIntoView({ behavior: S.rm ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+function visitPin(idx, fromPhotoOrBtn = true) {
+  const lm = getLM(UI.lmid);
+  if (!lm) return;
+  UI.pinIdx = idx;
+  if (UI.hintedPin === idx) UI.hintedPin = -1;
+  const f = foundArr(lm.id);
+  const isNew = !f.includes(idx);
+  if (isNew) f.push(idx);
+  let justStamped = false;
+  let distAutoStamped = false;
+  if (f.length >= 3 && !S.lmStamps[lm.id]) {
+    const wasDistStamped = isDistrictStamped(lm.d);
+    S.lmStamps[lm.id] = todayISO();
+    syncDistrictAutoStamp(lm.d);
+    distAutoStamped = !wasDistStamped && isDistrictStamped(lm.d);
+    justStamped = true;
+    UI.stampModalInfo = { lmId: lm.id, distAutoStamped, manual: false };
+    UI.modalCtx = 'stampDone';
+    UI.modal = true;
+  } else if (isNew && fromPhotoOrBtn) {
+    const left = Math.max(0, 3 - f.length);
+    const pn = lm.pins[idx];
+    showToast(T(
+      `✓ 已搵到 ${f.length}/3：「${pn.tn[0]}」（仲差 ${left} 個即自動蓋章）`,
+      `✓ Found ${f.length}/3: ${pn.tn[1]} (${left} more to unlock stamp)`
+    ));
+  }
+  save();
+  if (justStamped) {
+    showToast(T('🎉 3/3 齊晒！已自動蓋章收藏', '🎉 3/3 complete—stamp collected!'));
+  }
+  render(true);
+}
+
 function stampSVG(id, on) {
   const c = on ? 'var(--tl)' : 'var(--i2)';
   const op = on ? '1' : '0.35';
@@ -1222,9 +1291,33 @@ function viewS06() {
     const isF = f.includes(idx);
     const isSel = idx === UI.pinIdx;
     const isH = idx === UI.hintedPin && !isF;
-    return `<button class="pin ${isF ? 'found' : ''} ${isSel ? 'sel' : ''} ${isH ? 'hinted' : ''}" style="left:${pn.x}%;top:${pn.y}%"
+    const isFl = idx === UI.flashPinIdx;
+    return `<button class="pin ${isF ? 'found' : ''} ${isSel ? 'sel' : ''} ${isH ? 'hinted' : ''} ${isFl ? 'flash' : ''}" style="left:${pn.x}%;top:${pn.y}%"
       data-a="pin:${idx}" aria-label="${E(T(`線索 ${idx + 1}：${pn.tn[0]}`, `Clue ${idx + 1}: ${pn.tn[1]}`))}">
       <span class="pin-core">${isF ? '✓' : idx + 1}</span></button>`;
+  }).join('');
+
+  const missionStepsHTML = lm.pins.map((pn, idx) => {
+    const isF = f.includes(idx);
+    const isSel = idx === UI.pinIdx;
+    return `<button class="ms-step ${isF ? 'is-done' : ''} ${isSel ? 'is-sel' : ''}" data-a="pin:${idx}"
+      aria-label="${E(T(`線索 ${idx + 1}：${pn.tn[0]}${isF ? '（已搵到）' : ''}`, `Clue ${idx + 1}: ${pn.tn[1]}${isF ? ' (found)' : ''}`))}">
+      <span class="ms-dot">${isF ? '✓' : idx + 1}</span>
+      <span class="ms-lbl">${T(`點 ${idx + 1}`, `Pin ${idx + 1}`)}</span>
+    </button><span class="ms-arrow" aria-hidden="true">→</span>`;
+  }).join('') + `<button class="ms-step ms-stamp ${lmStamped ? 'is-stamped' : ''}" data-a="${lmStamped ? 'go:S09' : 'stampLM:' + lm.id}"
+    aria-label="${E(lmStamped ? T('已蓋章，前往護照查看', 'Stamped—open Passport') : T('收集此地標印章', 'Collect landmark stamp'))}">
+    <span class="ms-dot">${lmStamped ? '✓' : '印'}</span>
+    <span class="ms-lbl">${lmStamped ? T('去護照', 'Passport') : T('蓋印', 'Stamp')}</span>
+  </button>`;
+
+  const miniPinsHTML = lm.pins.map((pn, idx) => {
+    const isSel = idx === UI.pinIdx;
+    const isF = f.includes(idx);
+    if (isSel) {
+      return `<span class="mini-pin active ${isF ? 'found' : ''}" style="left:${pn.x}%;top:${pn.y}%" aria-hidden="true">${isF ? '✓' : idx + 1}</span>`;
+    }
+    return `<span class="mini-pin ghost ${isF ? 'found' : ''}" style="left:${pn.x}%;top:${pn.y}%" aria-hidden="true"></span>`;
   }).join('');
 
   const cluePills = lm.pins.map((pn, idx) => {
@@ -1274,11 +1367,29 @@ function viewS06() {
       <span class="badge">${lm.flat ? T('♿ 平坦好行', '♿ Step-free / Flat') : T('⚠ 較斜石級', '⚠ Steep Stone Steps')}</span>
     </div>
 
+    <section class="s06-mission" aria-label="${T('尋寶任務進度', 'Photo-hunt mission progress')}">
+      <div class="s06-mission-top">
+        <div class="s06-mission-copy">
+          <span class="badge badge-tl">🎯 ${T('尋寶任務', 'Mission')}</span>
+          <span class="scale-sm"><strong>${T('點解要撳呢啲圓點？', 'Goal: ')}</strong>${T('喺相片撳齊 3 個數字圓點，解鎖現場故事並自動蓋章儲入底部「護照」！', 'Tap all 3 numbered dots on the photo to unlock stories and collect this stamp in your Passport.')}</span>
+        </div>
+        <span class="badge ${lmStamped ? 'badge-tl' : 'badge-am'}">${lmStamped ? T('✓ 已蓋章・已入護照', '✓ Stamped') : T(`仲差 ${Math.max(0, 3 - f.length)} 個點`, `${Math.max(0, 3 - f.length)} left`)}</span>
+      </div>
+      <div class="mission-steps" role="group" aria-label="${T('三步尋寶與蓋章流程', 'Three clues to stamp tracker')}">${missionStepsHTML}</div>
+    </section>
+
     <div class="hunt-grid">
       <div class="hunt-left">
-        <div class="photo-box" data-swipe="1">
+        <div class="photo-box" id="s06PhotoBox" data-swipe="1">
           <img src="${E(lm.img)}" alt="${E(T(lm.zh, lm.en))}" onerror="window.__imgFallback(this,'${lm.tags[0] || 'heritage'}','${E(T(lm.zh, lm.en))}')">
           ${pinsHTML}
+        </div>
+        <div class="active-clue-bar" role="status" aria-live="polite">
+          <div class="active-clue-text">
+            <span class="badge ${f.includes(UI.pinIdx) ? 'badge-tl' : 'badge-am'}">${f.includes(UI.pinIdx) ? '✓' : UI.pinIdx + 1}</span>
+            <span class="scale-sm"><strong>${T(`正查看第 ${UI.pinIdx + 1} 點：`, `Selected Pin ${UI.pinIdx + 1}: `)}</strong>${E(T(p.tn[0], p.tn[1]))}</span>
+          </div>
+          <button class="btn btn-sm btn-pri jump-story-btn" data-a="jumpStory">↓ ${T('睇呢個故事', 'Read Story')}</button>
         </div>
         <div class="mm-strip">
           <span class="scale-sm muted">${T('點擊相片閃爍圓點、鍵盤 ←/→ 或下方按鈕切換線索', 'Tap pulsing pins, ←/→ keys or buttons below')}</span>
@@ -1298,27 +1409,37 @@ function viewS06() {
 
         <div class="stamp-action-box ${lmStamped ? '' : 'pending'}">
           <div class="row between">
-            <div>
-              <strong class="scale-h2">${lmStamped ? T('✓ 已蓋章收藏此地標！', '✓ Landmark Stamp Collected!') : T('實景地標印章收集', 'Landmark Stamp Collection')}</strong>
-              <div class="scale-sm" style="opacity:.92">${f.length >= 3
-                ? T('你已探索全部 3 個熱點並自動解鎖此站印章。', 'All 3 hotspots explored—stamp unlocked automatically.')
-                : T(`探索齊 3 個熱點將自動解鎖印章（現為 ${f.length}/3），或可手動蓋章收藏。`, `Explore all 3 hotspots to auto-unlock (${f.length}/3), or collect manually.`)}</div>
+            <div style="flex:1;min-width:190px">
+              <strong class="scale-h2">${lmStamped ? T('✓ 已蓋章收藏此地標！', '✓ Landmark Stamp Collected!') : T(`印章收集（${f.length}/3）`, `Stamp Progress (${f.length}/3)`)}</strong>
+              <div class="scale-sm" style="opacity:.94">${lmStamped
+                ? T(`已於 ${S.lmStamps[lm.id]} 存入「護照」（本區完成 ${distDoneCount(lm.d)}/${dlms.length} 個地標）。`, `Saved on ${S.lmStamps[lm.id]} in your Passport (${distDoneCount(lm.d)}/${dlms.length} in this district).`)
+                : T(`仲差 ${Math.max(0, 3 - f.length)} 個相片圓點即自動蓋章；儲齊同區 3 站可獲地區印章（存放於「護照」）。`, `Tap ${Math.max(0, 3 - f.length)} more photo pin(s) to auto-stamp. Collect 3 stops for the district stamp in Passport.`)}</div>
             </div>
             <button class="btn ${lmStamped ? '' : 'btn-pri'}" style="${lmStamped ? 'background:#fff;color:#0F766E' : ''}" data-a="stampLM:${lm.id}" ${lmStamped ? 'disabled' : ''}>
-              ${lmStamped ? T('✓ 已蓋章收藏', '✓ Stamp Collected') : T('🖋 蓋章收藏', '🖋 Collect Stamp')}
+              ${lmStamped ? T('✓ 已蓋章', '✓ Stamped') : T('🖋 直接蓋章', '🖋 Stamp Now')}
             </button>
           </div>
           ${(lmStamped || f.length >= 3) ? `<div class="row">
-            ${allDistrictDone
-              ? `<button class="btn btn-sm" style="background:#fff;color:#0F766E" data-a="go:S09">${T('前往護照睇地區印章 →', 'View District Stamp in Passport →')}</button>`
-              : (nextLM ? `<button class="btn btn-sm" style="background:#fff;color:#0F766E" data-a="openLM:${nextLM.id}">${T('下一個地標：' + nextLM.zh + ' →', 'Next: ' + nextLM.en + ' →')}</button>` : '')}
+            <button class="btn btn-sm" style="background:#fff;color:#0F766E" data-a="go:S09">${T('前往護照睇印章 →', 'Open Passport →')}</button>
+            ${(!allDistrictDone && nextLM) ? `<button class="btn btn-sm" style="background:#fff;color:#0F766E" data-a="openLM:${nextLM.id}">${T('下一個地標：' + nextLM.zh + ' →', 'Next: ' + nextLM.en + ' →')}</button>` : ''}
           </div>` : ''}
         </div>
 
-        <article class="story-card" data-swipe="1">
+        <article class="story-card" id="s06StoryCard" data-swipe="1">
           <div class="row between mb1">
             <span class="badge ${f.includes(UI.pinIdx) ? 'badge-tl' : ''}">${T('熱點線索', 'Hotspot')} ${UI.pinIdx + 1}/3</span>
             ${sourceLinkPillHTML(lm.url)}
+          </div>
+          <div class="clue-locator" aria-label="${T('線索喺相片上嘅對應位置', 'Where this clue sits on the photo')}">
+            <div class="clue-locator-img-wrap">
+              <img src="${E(lm.img)}" alt="${E(T(`${lm.zh} 第 ${UI.pinIdx + 1} 號標記位置縮圖`, `${lm.en} marker ${UI.pinIdx + 1} location thumbnail`))}" onerror="window.__imgFallback(this,'${lm.tags[0] || 'heritage'}','${E(T(lm.zh, lm.en))}')">
+              ${miniPinsHTML}
+            </div>
+            <div class="clue-locator-meta">
+              <div class="scale-sm"><strong>📍 ${T(`標記位置：第 ${UI.pinIdx + 1} 號`, `Photo Marker #${UI.pinIdx + 1}`)}</strong></div>
+              <div class="muted scale-sm">${T(`圖中亮圈對應「${p.tn[0]}」，唔使拉返上去靠記憶搵。`, `Highlighted ring shows “${p.tn[1]}” so you can check while reading.`)}</div>
+              <button class="btn btn-sm btn-bl mt1" data-a="focusPhotoPin">↑ ${T('返大圖睇標記', 'Show on Photo')}</button>
+            </div>
           </div>
           <h2 class="scale-title">${T(p.tn[0], p.tn[1])}</h2>
           <div class="lens-tabs" role="tablist">
@@ -1594,6 +1715,36 @@ function modalHTML() {
         </div>
         ${UI.voiceHeard ? `<div class="mt1" style="font-weight:700;color:var(--tl)">${T('系統聽到：', 'Heard: ')}「${E(UI.voiceHeard)}」</div>` : ''}
       </div>`;
+  } else if (UI.modalCtx === 'stampDone' && UI.stampModalInfo) {
+    const smLm = getLM(UI.stampModalInfo.lmId) || getLM(UI.lmid);
+    const smD = getD(smLm.d);
+    const smDlms = getDLMs(smLm.d);
+    const smDone = distDoneCount(smLm.d);
+    const smNext = smDlms.find(x => !lmDone(x.id) && x.id !== smLm.id);
+    const distHit = UI.stampModalInfo.distAutoStamped;
+    badge = T('印章已收藏', 'Stamp Unlocked');
+    content = `
+      <div class="stamp-modal-head">
+        ${distHit ? stampSVG(smD.id, true) : landmarkStampSVG(smD.id)}
+        <h2 class="scale-title mt1">${T('🎉 蓋章成功！', '🎉 Stamp Collected!')}</h2>
+        <div class="scale-h2" style="color:var(--tl);margin-top:4px">${E(T(smLm.zh, smLm.en))}</div>
+        <div class="scale-sm muted mt1">${T(`已於 ${S.lmStamps[smLm.id] || todayISO()} 存入底部「護照」分頁`, `Saved on ${S.lmStamps[smLm.id] || todayISO()} inside your Passport tab`)}</div>
+      </div>
+      <div class="stamp-modal-progress">
+        <div class="row between mb1">
+          <strong class="scale-sm">${E(T(smD.zh, smD.en))}${T(' 地區進度', ' Progress')}</strong>
+          <span class="badge ${smDone >= smDlms.length ? 'badge-tl' : ''}">${smDone}/${smDlms.length} ${T('地標', 'POIs')}</span>
+        </div>
+        <div class="pbar"><i style="width:${Math.round(smDone / smDlms.length * 100)}%"></i></div>
+        ${distHit
+          ? `<div class="scale-sm mt2" style="font-weight:700;color:var(--tl)">🎊 ${T(`同區 3 個地標齊晒！「${smD.zh}」地區印章已自動解鎖！`, `All 3 stops done! The ${smD.en} District Stamp is unlocked!`)}</div>`
+          : `<div class="scale-sm muted mt1">${T(`儲齊同區 3 個核心地標，就會自動解鎖「${smD.zh}」地區印章。`, `Complete all 3 core landmarks to unlock the ${smD.en} District Stamp.`)}</div>`}
+      </div>
+      <div class="row mt2" style="justify-content:center">
+        <button class="btn btn-pri" data-a="go:S09">${T('前往護照睇印章 →', 'View in Passport →')}</button>
+        ${smNext ? `<button class="btn btn-bl" data-a="openLM:${smNext.id}">${T(`下一個：${smNext.zh} →`, `Next: ${smNext.en} →`)}</button>` : ''}
+        <button class="btn" data-a="closeModal">${T('留喺度繼續睇故事', 'Keep Reading')}</button>
+      </div>`;
   } else {
     content = `<h2 class="scale-title mb2">🛡 ${T('本地規則與透明規劃說明', 'Rule-Based Logic & Transparency')}</h2>
       <p class="scale-sm">${T('本系統完全採用透明本地規則計算，無雲端黑盒追蹤或演算法操控：', 'All hints and routes run on transparent offline rules with zero cloud profiling:')}</p>
@@ -1773,6 +1924,8 @@ function handleAction(el) {
     UI.pinIdx = 0;
     UI.lens = 0;
     UI.hintedPin = -1;
+    UI.flashPinIdx = -1;
+    UI.stampModalInfo = null;
     UI.sc = 'S06';
     render();
   } else if (act === 'openAddon') {
@@ -1780,38 +1933,27 @@ function handleAction(el) {
     UI.modalCtx = 'addon';
     UI.modal = true;
     render(true);
+  } else if (act === 'focusPhotoPin') {
+    triggerFlashPin(UI.pinIdx);
+  } else if (act === 'jumpStory') {
+    scrollToStoryCard();
   } else if (act === 'pin') {
     stopSpeech();
-    const idx = +val;
-    UI.pinIdx = idx;
-    const f = foundArr(UI.lmid);
-    if (!f.includes(idx)) f.push(idx);
-    if (f.length >= 3 && !S.lmStamps[UI.lmid]) {
-      S.lmStamps[UI.lmid] = todayISO();
-      syncDistrictAutoStamp(getLM(UI.lmid).d);
-      showToast(T('🎉 已探索齊 3 個熱點並自動蓋章收藏！', '🎉 3/3 hotspots explored—stamp unlocked!'));
-    }
-    save();
-    if (UI.hintedPin === idx) UI.hintedPin = -1;
-    render(true);
+    visitPin(+val, true);
   } else if (act === 'nextPin') {
     stopSpeech();
-    UI.pinIdx = (UI.pinIdx + 1) % 3;
-    const f = foundArr(UI.lmid);
-    if (!f.includes(UI.pinIdx)) f.push(UI.pinIdx);
-    if (f.length >= 3 && !S.lmStamps[UI.lmid]) {
-      S.lmStamps[UI.lmid] = todayISO();
-      syncDistrictAutoStamp(getLM(UI.lmid).d);
-      showToast(T('🎉 已探索齊 3 個熱點並自動蓋章收藏！', '🎉 3/3 hotspots explored—stamp unlocked!'));
-    }
-    save();
-    render(true);
+    visitPin((UI.pinIdx + 1) % 3, true);
   } else if (act === 'stampLM') {
     const lm = getLM(val);
     if (lm && !S.lmStamps[val]) {
+      const wasDistStamped = isDistrictStamped(lm.d);
       S.lmStamps[val] = todayISO();
       syncDistrictAutoStamp(lm.d);
+      const distAutoStamped = !wasDistStamped && isDistrictStamped(lm.d);
       save();
+      UI.stampModalInfo = { lmId: lm.id, distAutoStamped, manual: true };
+      UI.modalCtx = 'stampDone';
+      UI.modal = true;
       showToast(T('✓ 已蓋章收藏：' + lm.zh, '✓ Stamp collected: ' + lm.en));
       render(true);
     }
@@ -1933,6 +2075,7 @@ function handleAction(el) {
     render(true);
   } else if (act === 'closeModal') {
     UI.modal = null;
+    UI.stampModalInfo = null;
     render(true);
   } else if (act === 'ts') {
     S.ts = +val;
@@ -2031,26 +2174,12 @@ document.addEventListener('keydown', e => {
   }
   if (UI.sc === 'S06' && !UI.modal) {
     if (e.key === 'ArrowRight') {
-      UI.pinIdx = (UI.pinIdx + 1) % 3;
-      const f = foundArr(UI.lmid);
-      if (!f.includes(UI.pinIdx)) f.push(UI.pinIdx);
-      if (f.length >= 3 && !S.lmStamps[UI.lmid]) {
-        S.lmStamps[UI.lmid] = todayISO();
-        syncDistrictAutoStamp(getLM(UI.lmid).d);
-      }
-      save();
-      render(true);
+      stopSpeech();
+      visitPin((UI.pinIdx + 1) % 3, true);
     }
     if (e.key === 'ArrowLeft') {
-      UI.pinIdx = (UI.pinIdx + 2) % 3;
-      const f = foundArr(UI.lmid);
-      if (!f.includes(UI.pinIdx)) f.push(UI.pinIdx);
-      if (f.length >= 3 && !S.lmStamps[UI.lmid]) {
-        S.lmStamps[UI.lmid] = todayISO();
-        syncDistrictAutoStamp(getLM(UI.lmid).d);
-      }
-      save();
-      render(true);
+      stopSpeech();
+      visitPin((UI.pinIdx + 2) % 3, true);
     }
   }
 });
@@ -2069,15 +2198,8 @@ document.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - sx;
   const dy = e.changedTouches[0].clientY - sy;
   if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-    UI.pinIdx = dx < 0 ? (UI.pinIdx + 1) % 3 : (UI.pinIdx + 2) % 3;
-    const f = foundArr(UI.lmid);
-    if (!f.includes(UI.pinIdx)) f.push(UI.pinIdx);
-    if (f.length >= 3 && !S.lmStamps[UI.lmid]) {
-      S.lmStamps[UI.lmid] = todayISO();
-      syncDistrictAutoStamp(getLM(UI.lmid).d);
-    }
-    save();
-    render(true);
+    stopSpeech();
+    visitPin(dx < 0 ? (UI.pinIdx + 1) % 3 : (UI.pinIdx + 2) % 3, true);
   }
 }, { passive: true });
 
